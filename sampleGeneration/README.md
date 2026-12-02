@@ -1,15 +1,13 @@
 # Sample generation
 
 This workflow reads signal (17-column) or background (13-column) NPY chunks and produces GEN-SIM, GEN-SIM-RAW,
-AODSIM, MINIAODSIM, the existing BTV NANOAODSIM, and a dimuon EXO
-NANOAODSIM file.
+AODSIM, MINIAODSIM, and a final dimuon EXO NANOAODSIM file.
 
 - GEN-SIM through AODSIM: `CMSSW_14_0_18`
-- MINIAODSIM and BTV NANOAODSIM: `CMSSW_15_0_2`
+- MINIAODSIM: `CMSSW_15_0_2`
 - dimuon EXO NANOAODSIM from AODSIM: `CMSSW_16_1_3`
 
-The existing BTV NanoAOD path remains `AODSIM -> MINIAODSIM -> NANOAODSIM`.
-The additional EXO path runs `PAT,NANO:@PHYS` directly from AODSIM so that
+MiniAOD is retained as an analysis output. The final EXO step runs `PAT,NANO:@PHYS` directly from AODSIM so that
 `generalTracks` and `displacedStandAloneMuons` are available.  It adds the DSA
 muon, PAT/DSA dimuon-vertex, refitted-track, extended-muon, and displaced
 `GenPart` vertex/momentum columns from EXOnanoAODv1.
@@ -19,8 +17,9 @@ reused only when it is nonempty, opens as a non-zombie/non-recovered ROOT file,
 contains the `Events` tree, and passes `edmFileUtil`.  Therefore a valid
 GEN-SIM skips only GEN-SIM, a valid GEN-SIM-RAW also skips DIGI-HLT, and so on.
 Invalid files are preserved with an `.invalid.<timestamp>.<pid>` suffix before
-that stage is rerun.  The standard and EXO NanoAOD branches are completed
-independently.
+that stage is rerun. A valid EXO NanoAOD marks the workflow complete, even
+if upstream files have been removed. Otherwise, required upstream stages are
+reused or rebuilt, MiniAOD is produced, and EXO NanoAOD runs last from AODSIM.
 
 ## Directory layout
 
@@ -101,7 +100,7 @@ filters category directory names, and files are processed in numeric order.
 Old `__chunkNNNN.npy` input filenames are not supported. Every production
 stage writes `Events_<n>.root`, matching the NPY basename. Stage, category,
 and Lxy are distinguished by directories, for example
-`condor/miniaodsim/barrel_m_2.0565123083486516_GeV_lxy1800/Events_0.root`.
+`miniaodsim/barrel_m_2.0565123083486516_GeV_lxy1800/Events_0.root`.
 Internal job labels and log names retain their existing format.
 
 Split the original barrel and endcap arrays once (originals are preserved):
@@ -137,8 +136,8 @@ Lxy values follow the insertion order of `max_chunks_by_lxy` keys.
 
 Set `COMMON["max_events"]`, `SIGNAL["output_directory"]`, and `SIGNAL["submit_jobs"]` in `script/settings.py`,
 along with the input, CMSSW paths, and Condor resources. `COMMON["max_events"] = -1`
-processes all events. The standard GEN-SIM, DIGI-HLT, RECO, MiniAOD and BTV
-NanoAOD configurations always process the complete input; a positive limit
+processes all events. The standard GEN-SIM, DIGI-HLT, RECO and MiniAOD
+configurations always process the complete input; a positive limit
 is applied only by EXO NanoAOD and the custom RECO/MiniAOD wrappers; `SIGNAL["submit_jobs"] = True` submits the generated job set.
 Set `SIGNAL["submit_jobs"] = False` to prepare files without submitting.
 
@@ -153,10 +152,10 @@ configured exclusively through `script/settings.py`, without CLI overrides.
 Relative paths are resolved from the `sampleGeneration/` directory.
 
 By default, all generated files are written under
-`/xrd/store/user/taehee/dimuonProtonBrem/sampleGeneration/condor/`:
+`/xrd/store/user/taehee/dimuonProtonBrem/sampleGeneration/`:
 
 ```text
-condor/
+sampleGeneration/
 ├── sub/
 ├── log/
 ├── stage_logs/
@@ -164,19 +163,18 @@ condor/
 ├── gen_sim_raw/
 ├── aodsim/
 ├── miniaodsim/
-├── nanoaodsim/
 └── exonanoaodsim/
 ```
 
-The distinct stage output directories let resumed jobs validate
-and skip the BTV and EXO NanoAOD stages independently.
+The distinct stage output directories let resumed jobs validate and reuse
+each output. The final completion check uses EXO NanoAOD only.
 
 Set `SIGNAL["output_directory"]` in `script/settings.py` to select a different location.
 
 ## Custom MiniAOD from existing RAW files
 
 `script/submit_custom_miniaod_jobs.py` reads
-`condor/gen_sim_raw/<category>_lxy<tag>/Events_<n>.root`. Seeds are allocated
+`gen_sim_raw/<category>_lxy<tag>/Events_<n>.root`. Seeds are allocated
 from the selected profile base seed in selected RAW order; original production
 seeds are not read from a job list. PDG IDs come from the shared settings.
 CMSSW paths come from the shared settings in `script/settings.py`.
@@ -193,8 +191,8 @@ CMSSW paths, and submission settings are shared with production.
 ./script/submit_custom_miniaod_jobs.py
 ```
 
-Custom outputs are `condor/aod_custom/<setting>/Events_<n>.root` and
-`condor/miniaod_custom/<setting>/Events_<n>.root`. RAW
+Custom outputs are `aod_custom/<setting>/Events_<n>.root` and
+`miniaod_custom/<setting>/Events_<n>.root`. RAW
 inputs must be under the selected output base's `gen_sim_raw/<setting>` directory.
 
 ## EXO NanoAOD resolution analysis
@@ -204,16 +202,16 @@ intermediate `dimuonAnalyzer/tree` used by the MiniAOD workflow:
 
 ```bash
 cd ../dimuonAnalyzer/test
-./scripts/run_exonano_histogram_job.sh \
-  /xrd/store/user/taehee/dimuonProtonBrem/sampleGeneration/condor/exonanoaodsim/<setting>/Events_0.root \
+../script/run_exonano_histogram_job.sh \
+  /xrd/store/user/taehee/dimuonProtonBrem/sampleGeneration/exonanoaodsim/<setting>/Events_0.root \
   /tmp/example_EXONANO_resTest.root 100
 ```
 
 Prepare one HTCondor analysis job per EXO NanoAOD file with:
 
 ```bash
-./scripts/prepare_exonano_histogram_jobs.py --dry-run --max-jobs 2 --max-events 100
-./scripts/prepare_exonano_histogram_jobs.py
+../script/submit_exonano_histogram_jobs.py --dry-run --max-jobs 2 --max-events 100
+../script/submit_exonano_histogram_jobs.py
 ```
 
 The analysis uses the `Muon`, `DSAMuon`, PAT-PAT, PAT-DSA, and DSA-DSA vertex
@@ -225,7 +223,7 @@ actual EXO collection names.
 
 All production stages now use `<stage>/<category>_lxy<tag>/<filename>.root`.
 For example, MiniAOD output is stored in
-`condor/miniaodsim/barrel_m_2.0565123083486516_GeV_lxy1800/`.
+`miniaodsim/barrel_m_2.0565123083486516_GeV_lxy1800/`.
 Production filenames use `Events_<n>.root`; full mass precision is preserved
 in setting directory names. Analysis, comparison, histogram,
 and merged outputs use the same setting directory below their output base.
@@ -239,28 +237,51 @@ stage-log names retain `__chunkNNNN` for submission compatibility.
 
 ## Storage locations
 
-Code remains in this repository. Signal production data (including submission and
-stage logs) lives under
-`/xrd/store/user/taehee/dimuonProtonBrem/sampleGeneration/{condor,condor_vz_0}`.
-Relative production paths shown above are relative to that storage directory.
+Code remains in this repository. Production paths are configured in
+`script/settings.py`:
 
-Analysis ROOT files live under
-`/cms_scratch/taehee/dimuonProtonBrem/dimuonAnalyzer/{condor,condor_vz_0}/<workflow>/output`
-and merged ROOT files under the corresponding `merged` directory. Analysis
-logs, submission files, and watcher state remain under `dimuonAnalyzer/test`.
-There are no compatibility symlinks. New analysis jobs use absolute ROOT paths.
+| Sample | NPY input | CMS outputs, submission files, and stage logs |
+| --- | --- | --- |
+| Signal | `/xrd/store/user/taehee/dimuonProtonBremNpy` | `/xrd/store/user/taehee/dimuonProtonBrem/sampleGeneration` |
+| Meson background | `/xrd/store/user/taehee/dimuonMesonBkgNpy/chunks` | `/xrd/store/user/taehee/dimuonMesonBkg/sampleGeneration` |
+
+Production ROOT files use `<output_directory>/<stage>/<setting>/Events_<n>.root`.
+Custom reconstruction uses the configured `custom_raw_directory` and
+`custom_output_directory` for each sample profile.
+
+Signal analysis ROOT outputs use the following paths relative to
+`/cms_scratch/taehee/dimuonProtonBrem/dimuonAnalyzer/`:
+
+| Workflow | Output directory |
+| --- | --- |
+| MiniAOD ntuples | `condor/dimuon/output/` |
+| MiniAOD histograms | `condor/dimuon_histograms/output/` |
+| EXO NanoAOD histograms | `condor/exonano_histograms/output/` |
+| Standalone muon comparison ntuples | `condor/compareStandAloneMuon/output/` |
+| Standalone muon comparison histograms | `condor/compareStandAloneMuon_histograms/output/` |
+| Mode comparison ntuples | `dimuonMode/ntuple/` |
+| Mode comparison histograms | `dimuonMode/histo/` |
+
+The background MiniAOD analysis uses
+`/cms_scratch/taehee/dimuonMesonBkg/dimuonAnalyzer/condor/dimuon/output/`
+for ntuples and
+`/cms_scratch/taehee/dimuonMesonBkg/dimuonAnalyzer/condor/dimuon_histogram/`
+for histograms. Merged output locations are selected explicitly by the merge
+command. Analysis logs, submission files, and watcher state remain under
+`dimuonAnalyzer/test` in this repository.
 
 Run analysis preparation from `dimuonAnalyzer/test`, for example:
 
 ```bash
-python3 scripts/prepare_dimuon_jobs.py --dry-run --max-jobs 1
-python3 scripts/prepare_exonano_histogram_jobs.py --dry-run --max-jobs 1
+python3 ../script/submit_dimuon_ntuple_jobs.py --input-dir /xrd/store/user/taehee/dimuonProtonBrem/sampleGeneration/miniaodsim --dry-run --max-jobs 1
+python3 ../script/submit_exonano_histogram_jobs.py --input-dir /xrd/store/user/taehee/dimuonProtonBrem/sampleGeneration/exonanoaodsim --dry-run --max-jobs 1
 ```
 
-The defaults select `condor`. For archived `condor_vz_0` data, pass explicit
-`--input-dir` and `--outdir` paths under the corresponding storage roots.
-The existing archived submission files retain their original selections and
-now reference the relocated files.
+The MiniAOD, EXO NanoAOD, and standalone comparison submission scripts still
+default to inputs under `sampleGeneration/condor/`; pass `--input-dir` for
+current production outputs. Mode ntuple submission already defaults to
+`sampleGeneration/aodsim/`. Output paths can be overridden using each
+submission script's output-directory option.
 
 ## Meson background production
 
@@ -354,7 +375,7 @@ Background CMS outputs use the separate
 CMS outputs use:
 
 ```text
-/xrd/store/user/taehee/dimuonMesonBkg/sampleGeneration/condor/
+/xrd/store/user/taehee/dimuonMesonBkg/sampleGeneration/
   <stage>/<category>/<source-stem>_lxy1800/Events_<n>.root
 ```
 

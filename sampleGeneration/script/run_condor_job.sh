@@ -36,11 +36,10 @@ GEN_SIM="${OUTDIR}/gen_sim/${SETTING}/${ROOT_NAME}"
 GEN_SIM_RAW="${OUTDIR}/gen_sim_raw/${SETTING}/${ROOT_NAME}"
 AODSIM="${OUTDIR}/aodsim/${SETTING}/${ROOT_NAME}"
 MINIAODSIM="${OUTDIR}/miniaodsim/${SETTING}/${ROOT_NAME}"
-NANOAODSIM="${OUTDIR}/nanoaodsim/${SETTING}/${ROOT_NAME}"
 EXONANOAODSIM="${OUTDIR}/exonanoaodsim/${SETTING}/${ROOT_NAME}"
 STAGE_LOG="${OUTDIR}/stage_logs"
 mkdir -p "${OUTDIR}/gen_sim/${SETTING}" "${OUTDIR}/gen_sim_raw/${SETTING}" "${OUTDIR}/aodsim/${SETTING}" \
-         "${OUTDIR}/miniaodsim/${SETTING}" "${OUTDIR}/nanoaodsim/${SETTING}" \
+         "${OUTDIR}/miniaodsim/${SETTING}" \
          "${OUTDIR}/exonanoaodsim/${SETTING}" "$STAGE_LOG"
 
 source /cvmfs/cms.cern.ch/cmsset_default.sh
@@ -133,60 +132,38 @@ run_stage() {
 }
 
 echo "[INFO] label=${LABEL} input=${INPUT_NPY} lxy=${LXY} events=${EVENTS} seed=${SEED}"
-activate_release "$CMSSW15"
-if valid_edm_file "$NANOAODSIM" && valid_edm_file "$EXONANOAODSIM"; then
-  echo "[SKIP] both final outputs are valid; workflow complete"
-  echo "[INFO] NANOAODSIM: ${NANOAODSIM}"
+activate_release "$CMSSW16"
+if valid_edm_file "$EXONANOAODSIM"; then
+  echo "[SKIP] final EXONANOAODSIM is valid; workflow complete"
   echo "[INFO] EXONANOAODSIM: ${EXONANOAODSIM}"
   exit 0
 fi
 
-need_aod=0
-if ! valid_edm_file "$EXONANOAODSIM"; then
-  need_aod=1
-fi
-if ! valid_edm_file "$NANOAODSIM" && ! valid_edm_file "$MINIAODSIM"; then
-  need_aod=1
-fi
-
-if [ "$need_aod" -eq 1 ]; then
-  if valid_edm_file "$AODSIM"; then
-    echo "[SKIP] reco: valid output already exists: ${AODSIM}"
-    echo "[SKIP] gen_sim/digi_hlt: valid downstream AODSIM makes upstream outputs unnecessary"
+activate_release "$CMSSW14"
+if valid_edm_file "$AODSIM"; then
+  echo "[SKIP] reco: valid output already exists: ${AODSIM}"
+  echo "[SKIP] gen_sim/digi_hlt: valid downstream AODSIM makes upstream outputs unnecessary"
+else
+  if valid_edm_file "$GEN_SIM_RAW"; then
+    echo "[SKIP] digi_hlt: valid output already exists: ${GEN_SIM_RAW}"
+    echo "[SKIP] gen_sim: valid downstream GEN-SIM-RAW makes its input unnecessary"
   else
-    activate_release "$CMSSW14"
-    if valid_edm_file "$GEN_SIM_RAW"; then
-      echo "[SKIP] digi_hlt: valid output already exists: ${GEN_SIM_RAW}"
-      echo "[SKIP] gen_sim: valid downstream GEN-SIM-RAW makes its input unnecessary"
-    else
-      run_stage gen_sim "$GEN_SIM" "" "${CFG_DIR}/gen_sim_cfg.py" \
-        maxEvents="$EVENTS" inputNpy="$INPUT_NPY" sampleType="$SAMPLE_TYPE" lxy="$LXY" seed="$SEED" \
-        motherPdgId="$MOTHER_PDG" muMinusPdgId="$MU_MINUS_PDG" muPlusPdgId="$MU_PLUS_PDG"
-      run_stage digi_hlt "$GEN_SIM_RAW" "$GEN_SIM" "${CFG_DIR}/digi_hlt_cfg.py" \
-        maxEvents="$EVENTS" inputFile="$GEN_SIM" seed="$((SEED + SEED_STRIDE))"
-    fi
-    run_stage reco "$AODSIM" "$GEN_SIM_RAW" "${CFG_DIR}/reco_cfg.py" \
-      maxEvents="$EVENTS" inputFile="$GEN_SIM_RAW" seed="$((SEED + 2 * SEED_STRIDE))"
+    run_stage gen_sim "$GEN_SIM" "" "${CFG_DIR}/gen_sim_cfg.py" \
+      maxEvents="$EVENTS" inputNpy="$INPUT_NPY" sampleType="$SAMPLE_TYPE" lxy="$LXY" seed="$SEED" \
+      motherPdgId="$MOTHER_PDG" muMinusPdgId="$MU_MINUS_PDG" muPlusPdgId="$MU_PLUS_PDG"
+    run_stage digi_hlt "$GEN_SIM_RAW" "$GEN_SIM" "${CFG_DIR}/digi_hlt_cfg.py" \
+      maxEvents="$EVENTS" inputFile="$GEN_SIM" seed="$((SEED + SEED_STRIDE))"
   fi
+  run_stage reco "$AODSIM" "$GEN_SIM_RAW" "${CFG_DIR}/reco_cfg.py" \
+    maxEvents="$EVENTS" inputFile="$GEN_SIM_RAW" seed="$((SEED + 2 * SEED_STRIDE))"
 fi
 
-if valid_edm_file "$NANOAODSIM"; then
-  echo "[SKIP] nanoaod: valid output already exists: ${NANOAODSIM}"
-else
-  activate_release "$CMSSW15"
-  run_stage miniaod "$MINIAODSIM" "$AODSIM" "${CFG_DIR}/miniaod_cfg.py" \
-    maxEvents="$EVENTS" inputFile="$AODSIM" seed="$((SEED + 3 * SEED_STRIDE))"
-  run_stage nanoaod "$NANOAODSIM" "$MINIAODSIM" "${CFG_DIR}/nanoaod_cfg.py" \
-    maxEvents="$EVENTS" inputFile="$MINIAODSIM" seed="$((SEED + 4 * SEED_STRIDE))"
-fi
+activate_release "$CMSSW15"
+run_stage miniaod "$MINIAODSIM" "$AODSIM" "${CFG_DIR}/miniaod_cfg.py" \
+  maxEvents="$EVENTS" inputFile="$AODSIM" seed="$((SEED + 3 * SEED_STRIDE))"
 
-if valid_edm_file "$EXONANOAODSIM"; then
-  echo "[SKIP] exonanoaod: valid output already exists: ${EXONANOAODSIM}"
-else
-  activate_release "$CMSSW16"
-  run_stage exonanoaod "$EXONANOAODSIM" "$AODSIM" "${CFG_DIR}/exonanoaod_cfg.py" \
-    maxEvents="$EVENTS" inputFile="$AODSIM"
-fi
+activate_release "$CMSSW16"
+run_stage exonanoaod "$EXONANOAODSIM" "$AODSIM" "${CFG_DIR}/exonanoaod_cfg.py" \
+  maxEvents="$EVENTS" inputFile="$AODSIM"
 
-echo "[DONE] NANOAODSIM: ${NANOAODSIM}"
 echo "[DONE] EXONANOAODSIM: ${EXONANOAODSIM}"
