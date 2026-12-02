@@ -45,7 +45,7 @@ if options.sampleType not in ("signal", "background"):
 if not options.inputNpy:
     raise RuntimeError("inputNpy=/path/to/chunk.npy is required")
 rows = npy_rows(options.inputNpy, options.sampleType)
-events = rows
+events = 3 * rows
 
 process = cms.Process("SIM", Run3_2024)
 process.load("Configuration.StandardSequences.Services_cff")
@@ -71,7 +71,7 @@ from Configuration.AlCa.GlobalTag import GlobalTag
 process.GlobalTag = GlobalTag(process.GlobalTag, "140X_mcRun3_2024_design_v11", "")
 
 process.generator = cms.EDProducer(
-    "ProtonBremDimuonGunProducer",
+    "ProtonBremDimuonModeGunProducer",
     NpyFile=cms.string(options.inputNpy),
     SampleType=cms.string(options.sampleType),
     MotherPdgId=cms.int32(options.motherPdgId),

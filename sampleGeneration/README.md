@@ -76,7 +76,8 @@ For example, `Lxy = 100 mm` and proton momentum `(3, 4, 12)` give
 For nonzero `Lxy`, zero proton pT or nonfinite inputs/results raise an
 exception identifying the event row.
 
-The dark photon mother four-momentum `(E, px, py, pz)` is read from NPY
+With the standard `ProtonBremDimuonGunProducer`, the dark photon mother
+four-momentum `(E, px, py, pz)` is read from NPY
 columns 4–7 and saved as a HepMC particle with status 2 and `MotherPdgId`
 (default 999999). The two final-state muons are linked as its daughters;
 their four-momenta are copied unchanged from columns 8–15. The dimuon
@@ -86,6 +87,25 @@ The mother production and decay vertices share the proton-derived position
 and zero time; no additional dark photon flight is simulated. The 17-column
 input format and event weight in column 16 are retained. These are producer
 coordinates, before any downstream vertex smearing.
+
+## Three-mode dimuon generation
+
+`python/gen_sim_cfg.py` uses `ProtonBremDimuonModeGunProducer`.
+Each NPY row produces three consecutive EDM events:
+
+| Mode | Generated particles |
+| --- | --- |
+| 0 | μ+ and μ− together |
+| 1 | μ+ only |
+| 2 | μ− only |
+
+The mode is determined by `(eventNumber - 1) % 3`. The three events share
+the same NPY row, displaced vertex, and event weight. Muon four-momenta
+are copied unchanged from the input.
+
+This allows comparison of muons reconstructed together with muons
+reconstructed in separate events. The separate tracks are combined later
+during analysis.
 
 ## Configuration
 
@@ -136,9 +156,10 @@ Lxy values follow the insertion order of `max_chunks_by_lxy` keys.
 
 Set `COMMON["max_events"]`, `SIGNAL["output_directory"]`, and `SIGNAL["submit_jobs"]` in `script/settings.py`,
 along with the input, CMSSW paths, and Condor resources. `COMMON["max_events"] = -1`
-processes all events. The standard GEN-SIM, DIGI-HLT, RECO and MiniAOD
-configurations always process the complete input; a positive limit
-is applied only by EXO NanoAOD and the custom RECO/MiniAOD wrappers; `SIGNAL["submit_jobs"] = True` submits the generated job set.
+processes all events. GEN-SIM processes every NPY row and generates three
+events per row. The standard DIGI-HLT, RECO, MiniAOD, and EXO NanoAOD
+configurations process all input events; a positive limit is applied only
+by the custom RECO/MiniAOD wrappers. `SIGNAL["submit_jobs"] = True` submits the generated job set.
 Set `SIGNAL["submit_jobs"] = False` to prepare files without submitting.
 
 ```bash
@@ -315,13 +336,15 @@ Background column numbers below start at 1:
 
 The meson momentum sets the vertex using the same origin-based Lxy formula
 as the signal proton. The meson is used only for this position calculation;
-it is not recorded as a GEN particle or passed to Geant4. Background GEN
-contains exactly two status-1 muons sharing one vertex, without a mother.
+it is not recorded as a GEN particle or passed to Geant4. With the standard
+`ProtonBremDimuonGunProducer`, background GEN contains exactly two status-1
+muons sharing one vertex, without a mother. The mode producer follows the
+three-event sequence described above for background inputs as well.
 Their four-momenta and the event weight are copied unchanged from NPY.
 
 Prepare 1,000-row NPY chunks using the separate splitting script. The source
 files remain untouched. The default profile selects the six HCal barrel categories and
-at most 5 chunks (5,000 events) per original NPY (`BACKGROUND["max_chunks_per_source"]`).
+at most 5 chunks (5,000 NPY rows) per original NPY (`BACKGROUND["max_chunks_per_source"]`).
 Sources are visited in sorted filename order and empty arrays are skipped:
 
 ```bash

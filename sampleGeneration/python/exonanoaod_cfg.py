@@ -186,7 +186,7 @@ _runtime_options.register(
     -1,
     VarParsing.multiplicity.singleton,
     VarParsing.varType.int,
-    "maximum number of AODSIM events to process",
+    "deprecated; all input events are processed",
 )
 _runtime_options.register(
     "inputFile",
@@ -206,6 +206,6 @@ _runtime_options.parseArguments()
 if not _runtime_options.inputFile:
     raise RuntimeError("inputFile=... is required")
 
-process.maxEvents.input = cms.untracked.int32(_runtime_options.maxEvents)
+process.maxEvents.input = cms.untracked.int32(-1)
 process.source.fileNames = cms.untracked.vstring("file:" + _runtime_options.inputFile)
 process.NANOAODSIMoutput.fileName = cms.untracked.string("file:" + _runtime_options.outputFile)
